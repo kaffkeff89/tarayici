@@ -65,6 +65,39 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 .toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 10px 10px 14px;border-radius:12px;background:#e8edf6;color:#0f1b30;font-size:15px;box-shadow:0 10px 30px -10px rgba(0,0,0,.6)}
 .toast button{height:40px;padding:0 14px;border-radius:9px;border:0;background:var(--navy);color:#fff;font-weight:700;flex:none}
 .help{margin:14px 0 0;font-size:13px;color:var(--mute)}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(3,7,15,.75);display:flex;align-items:flex-end;justify-content:center}
+.sin{background:var(--panel);width:100%;max-width:560px;max-height:94vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.shd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.shd h2{margin:0;font-size:22px;font-weight:800}
+.x{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);font-size:18px;flex:none}
+#slist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+#slist li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+#slist .sth{width:64px;height:64px;border-radius:8px;object-fit:cover;background:#fff;border:0;padding:0}
+#slist .sc{font-size:17px;font-weight:700}
+#slist .srow{display:flex;gap:8px;align-items:flex-end;margin-top:6px;flex-wrap:wrap}
+.tagf{flex:1 1 110px;display:grid;gap:2px;font-size:12px;color:var(--mute)}
+.tagf input,.fld input{width:100%;height:44px;border-radius:9px;border:1px solid var(--line);background:var(--panel);padding:0 10px;font-size:16px;color:var(--ink)}
+.auto{color:var(--ok);margin-left:4px}
+.sin h3{font-size:15px;margin:16px 0 8px;font-weight:800}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.seg button{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:600;padding:0 4px}
+.seg button[aria-pressed=true]{background:#e8edf6;color:#0f1b30;border-color:#e8edf6}
+.fld{display:grid;gap:4px;font-size:14px;color:var(--mute);margin-top:10px}
+.sum{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--bg);font-size:15px}
+.warn{color:var(--bad);font-size:14px;margin:8px 0 0}
+.payg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+.payg button{height:58px;border-radius:12px;border:0;font-size:17px;font-weight:800;color:#fff;background:#2f5bd3}
+.payg button.alt{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.sentbox{margin-top:18px}
+#sent{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+#sent li{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:14px}
+#sent .l1{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+#sent .chip{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--mute);color:#fff;white-space:nowrap}
+#sent .chip.ok{background:var(--ok)}#sent .chip.bad{background:var(--bad)}#sent .chip.wait{background:#b7791f}#sent .chip.go{background:#2f5bd3}
+#sent .l2{color:var(--mute);margin-top:2px;white-space:pre-wrap}
+#sent button{margin-top:6px;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-weight:600}
+@media(max-width:380px){.seg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -83,9 +116,21 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
   <div class="lh"><h2 id="lH">Okunanlar</h2><span id="cnt"></span></div>
   <ul id="list"></ul>
   <p class="last" id="last"></p>
+  <section class="sentbox" id="sentBox" hidden><div class="lh"><h2>Gönderilen satışlar</h2></div><ul id="sent"></ul></section>
   <p class="help">Çok yakından bulanık çıkarsa telefonu biraz uzaklaştır (20–30 cm). Barkodun kutuya tam oturması gerekmez, ekranda görünmesi yeter. Aynı barkodlu ürünleri art arda okutuyorsan her etiketten sonra telefonu bir an kaydır ya da kameradaki yeşil "+1 aynı ürün" tuşuna bas. iPhone'da kamerayı her seferinde sormasın diye: Safari'de adres çubuğundaki aA → Web Sitesi Ayarları → Kamera → İzin Ver.</p>
 </section>
 <div class="bar"><button type="button" class="go" id="go" disabled>Satış Gönder'e aktar</button><button type="button" class="clr" id="clr">Temizle</button></div>
+<div class="sheet" id="sale" hidden role="dialog" aria-modal="true" aria-labelledby="saleH"><div class="sin">
+  <div class="shd"><h2 id="saleH">Satış</h2><button type="button" class="x" id="saleX" aria-label="Kapat, taramaya dön">✕</button></div>
+  <ul id="slist"></ul>
+  <h3>Hepsine indirim</h3>
+  <div class="seg" id="dMode"><button type="button" data-m="none" aria-pressed="true">Yok</button><button type="button" data-m="tl" aria-pressed="false">Tutar ₺</button><button type="button" data-m="pct" aria-pressed="false">Oran %</button><button type="button" data-m="final" aria-pressed="false">Son fiyat ₺</button></div>
+  <label class="fld" id="dValL" hidden><span id="dValT"></span><input id="dVal" class="num" inputmode="decimal" autocomplete="off"></label>
+  <label class="fld">Not<input id="sNote" placeholder="isteğe bağlı" autocomplete="off"></label>
+  <div class="sum" id="sSum"></div>
+  <p class="warn" id="sWarn" role="alert"></p>
+  <div class="payg" id="sPay"><button type="button" data-v="HALKBANK">Halkbank POS</button><button type="button" data-v="NAKIT">Nakit</button><button type="button" data-v="VAKIFBANK">Vakıfbank POS</button><button type="button" data-v="YOK" class="alt">Sadece ekrana ekle</button></div>
+</div></div>
 <div class="toast" id="toast" hidden role="status"><span id="toastTxt"></span><button type="button" id="undo">Geri al</button></div>
 
 <script src="zxing.min.js"></script>
@@ -107,7 +152,7 @@ function paint(fresh){const n=st.items.reduce((s,x)=>s+x.qty,0);
   $('cnt').textContent=st.items.length?`${st.items.length} ürün · ${n} adet`:'';
   $('list').innerHTML=st.items.length?st.items.map((x,i)=>`<li${x.code===fresh?' class="new"':''}>${x.img?`<img class="th" src="data:image/jpeg;base64,${x.img}" alt="">`:''}<span class="code num">${x.code}</span><div class="mini"><button type="button" data-a="minus" data-i="${i}" aria-label="Adet azalt">−</button><output class="num">${x.qty}</output><button type="button" data-a="plus" data-i="${i}" aria-label="Adet artır">+</button></div><button type="button" class="del" data-a="del" data-i="${i}" aria-label="Listeden sil">✕</button></li>`).join('')
     :'<li class="empty">Henüz okunan yok. Barkodu ekrana getir.</li>';
-  $('go').disabled=!st.items.length;$('go').textContent=st.items.length?`Satış Gönder'e aktar (${n})`:'Satış Gönder\'e aktar';
+  $('go').disabled=!st.items.length;const gl=(typeof BR!=='undefined'&&BR)?'Satışa geç':'Satış Gönder\'e aktar';$('go').textContent=st.items.length?`${gl} (${n})`:gl;
   const l=st.last;$('last').innerHTML=l?`Son aktarılan: ${l.items.length} ürün, ${pad(new Date(l.at).getHours())}:${pad(new Date(l.at).getMinutes())} · <button type="button" id="again">Tekrar aktar</button>`:''}
 $('list').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,x=st.items[i];if(!x)return;
   if(b.dataset.a==='del')st.items.splice(i,1);else x.qty=Math.max(1,Math.min(20,x.qty+(b.dataset.a==='plus'?1:-1)));save();paint()});
@@ -146,7 +191,7 @@ function count(code){const x=st.items.find(y=>y.code===code);
   if(x&&!x.img)x.img=snap();
   if(x){x.qty=Math.min(20,x.qty+1);save();paint(code);beep(1320,160);stat(`${code} tekrar okundu: ${x.qty} adet`,'ok');
     toast(`Aynı barkod tekrar okundu, ${x.qty} adet oldu.`,()=>{x.qty=Math.max(1,x.qty-1);save();paint()})}
-  else{st.items.unshift({code,qty:1,img:snap()});save();paint(code);beep(1760,90);stat(`Okundu: ${code}`,'ok');
+  else{st.items.unshift({code,qty:1,img:snap()});askPrice(st.items[0]);save();paint(code);beep(1760,90);stat(`Okundu: ${code}`,'ok');
     toast(`${code} eklendi.`,()=>{st.items=st.items.filter(y=>y.code!==code);save();paint()})}
   try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
   $('view').classList.add('hit');setTimeout(()=>$('view').classList.remove('hit'),350)}
@@ -219,20 +264,129 @@ async function grab(){const v=$('vid'),W=v.videoWidth,H=v.videoHeight;if(!W||!H)
   try{const res=reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))),t=res.getText();if(!isOurs(t))return null;
     try{lastPts=(res.getResultPoints()||[]).map(p=>[p.getX(),p.getY()])}catch(e){lastPts=null}return t}
   catch(e){return null}finally{Error.stackTraceLimit=lim;reader.reset()}}
-async function loop(){if(!running)return;let t=null;try{t=await grab()}catch(e){}if(t)read(t);if(running)setTimeout(loop,bd?40:15)}
+async function loop(){if(!running)return;if(saleOpen){setTimeout(loop,250);return}let t=null;try{t=await grab()}catch(e){}if(t)read(t);if(running)setTimeout(loop,bd?40:15)}
 
 // ---------- hand the list to Satış Gönder ----------
 // The list goes in the link (#sg-…) and on the clipboard. If the Claude app drops the link's end,
 // it can be pasted into Satış Gönder's "Barkodu elle yaz" box. The token stops a second import of the same list.
 function handOver(l){try{navigator.clipboard&&navigator.clipboard.writeText(l.txt).catch(()=>{})}catch(e){}
   const w=window.open(l.url,'_blank');if(!w)location.href=l.url}
-$('go').onclick=()=>{if(!st.items.length)return;const items=st.items.slice().reverse(),tok=Math.random().toString(36).slice(2,7);
+function handList(){if(!st.items.length)return;const items=st.items.slice().reverse(),tok=Math.random().toString(36).slice(2,7);
   const list=items.map(x=>x.code+(x.qty>1?'x'+x.qty:''));
   let pics='',room=360000;for(const x of items){if(!x.img)continue;const b=x.img.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');if(b.length>room)break;room-=b.length;pics+=`~${x.code}:${b}`}
   const l={items:items.map(x=>({code:x.code,qty:x.qty})),at:Date.now(),url:`${SG}#sg-${tok}-${list.join('-')}${pics}`,txt:`Satış Gönder listesi sg-${tok}: ${list.join(' ')}`};
   st.last=l;st.items=[];for(const k in lastSeen)delete lastSeen[k];save();paint();
-  stat('Liste aktarıldı. Satış Gönder açılıyor…','ok');handOver(l)};
+  stat('Liste aktarıldı. Satış Gönder açılıyor…','ok');handOver(l)}
+$('go').onclick=()=>{if(!st.items.length)return;if(BR)openSale();else handList()};
 $('last').addEventListener('click',e=>{if(e.target.id==='again'&&st.last)handOver(st.last)});
+
+// ---------- the bridge: orders go to Drive (WolvoxBot) from here ----------
+// Satış Gönder opens this page with #k=<bridge address> (its Google Apps Script, read from Drive).
+// It is kept on the phone, so the next time the page works on its own too.
+const BKEY='tanis-kopru',OKEY='tanis-tarayici-siparis';let BR='';try{BR=localStorage.getItem(BKEY)||''}catch(e){}
+(()=>{const m=(location.hash||'').match(/#k=([^&]+)/);if(!m)return;
+  try{const u=decodeURIComponent(m[1]);if(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=\w+$/.test(u)){BR=u;localStorage.setItem(BKEY,u)}}catch(e){}
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}})();
+async function br(op,data,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||15000);
+  try{const r=await fetch(BR,{method:'POST',body:JSON.stringify(Object.assign({op},data)),signal:ac.signal});return await r.json()}finally{clearTimeout(t)}}
+const num=v=>{const s=String(v==null?'':v).trim();if(!s)return NaN;const n=parseFloat(s.replace(/\s|₺|TL|%/gi,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));return isFinite(n)?n:NaN};
+const money=n=>n.toLocaleString('tr-TR',{maximumFractionDigits:2})+' ₺';
+const r2=n=>Math.round(n*100)/100;
+const hasTag=x=>typeof x.tag==='number'&&x.tag>0;
+
+// label price: the bridge reads the label photo (Google's text reading) right after the product is counted
+let pq=Promise.resolve();
+function askPrice(x){if(!BR||!x||!x.img||hasTag(x)||x.tagHow==='typed'||x.tagHow==='reading')return;x.tagHow='reading';
+  pq=pq.then(async()=>{try{const r=await br('price',{img:x.img,code:x.code},30000);
+      if(x.tagHow==='reading'){if(r&&r.ok&&r.price){x.tag=r.price;x.tagHow='photo'}else x.tagHow='none'}}
+    catch(e){if(x.tagHow==='reading')x.tagHow='none'}
+    save();if(saleOpen)paintSale()})}
+
+// ---------- sale sheet ----------
+let saleOpen=false,dMode='none';
+function openSale(){saleOpen=true;$('sale').hidden=false;st.items.forEach(askPrice);paintSale()}
+function closeSale(){saleOpen=false;$('sale').hidden=true;paint()}
+$('saleX').onclick=closeSale;
+function calc(){const it=st.items,pcs=it.reduce((s,x)=>s+x.qty,0),noTag=it.filter(x=>!hasTag(x)).length,tagSum=r2(it.reduce((s,x)=>s+(hasTag(x)?x.tag*x.qty:0),0));
+  const v=num($('dVal').value);let disc=0,line='',err='';
+  if(dMode!=='none'&&isFinite(v)&&v>0){
+    if(dMode==='tl'){if(!noTag&&v>=tagSum)err='İndirim etiket toplamından küçük olmalı.';else{disc=v;line='indirim='+v}}
+    else if(dMode==='pct'){if(v>=100)err='Oran 100\'den küçük olmalı.';else{disc=noTag?NaN:r2(tagSum*v/100);line='indirim=%'+v}}
+    else if(noTag)err='Son fiyat için her ürünün etiket fiyatı yazılı olmalı.';
+    else if(v>=tagSum)err='Son fiyat etiket toplamından düşük olmalı.';
+    else{disc=r2(tagSum-v);line='indirim='+disc}}
+  return{pcs,noTag,tagSum,disc,line,err}}
+function paintSum(){const c=calc();let t=`<b>${st.items.length} ürün · ${c.pcs} adet</b>`;
+  if(c.tagSum>0)t+=` · etiket toplamı <b class="num">${money(c.tagSum)}</b>`+(c.noTag?` (${c.noTag} ürünün fiyatı yok)`:'');
+  else t+=' · etiket fiyatı yok';
+  if(c.line){const pct=c.line.startsWith('indirim=%');
+    t+=(!c.noTag&&isFinite(c.disc))?`<br>indirim <b class="num">${pct?'%'+c.line.slice(9)+' = ':''}${money(c.disc)}</b> · ödenecek <b class="num">${money(r2(c.tagSum-c.disc))}</b>`:`<br>indirim <b class="num">${pct?'%'+c.line.slice(9):money(c.disc)}</b>, bot hepsine uygular`}
+  $('sSum').innerHTML=t;$('sWarn').textContent=c.err}
+function paintSale(){
+  $('slist').innerHTML=st.items.map((x,i)=>{const lab=x.tagHow==='reading'?' · okunuyor…':x.tagHow==='photo'?' · etiketten':'';
+    return`<li><span>${x.img?`<img class="sth" src="data:image/jpeg;base64,${x.img}" alt="">`:'<span class="sth" style="display:block"></span>'}</span><div>
+      <span class="sc num">${x.code}</span>
+      <div class="srow"><div class="mini"><button type="button" data-a="minus" data-i="${i}" aria-label="Adet azalt">−</button><output class="num">${x.qty}</output><button type="button" data-a="plus" data-i="${i}" aria-label="Adet artır">+</button></div>
+      <label class="tagf"><span>Etiket ₺<span class="auto">${lab}</span></span><input class="num" data-i="${i}" inputmode="decimal" placeholder="etiketteki" value="${hasTag(x)?x.tag:''}" autocomplete="off"></label>
+      <button type="button" class="del" data-a="del" data-i="${i}" aria-label="Listeden sil">✕</button></div></div></li>`}).join('');
+  paintSum()}
+$('slist').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,x=st.items[i];if(!x)return;
+  if(b.dataset.a==='del'){st.items.splice(i,1);save();if(!st.items.length){closeSale();return}paintSale();return}
+  x.qty=Math.max(1,Math.min(20,x.qty+(b.dataset.a==='plus'?1:-1)));save();paintSale()});
+$('slist').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;const x=st.items[+i];if(!x)return;
+  const v=num(e.target.value);x.tag=isFinite(v)?v:null;x.tagHow='typed';save();paintSum()});
+$('dMode').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;dMode=b.dataset.m;
+  $('dMode').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  $('dValL').hidden=dMode==='none';$('dValT').textContent={tl:'İndirim tutarı ₺ (toplamdan düşülür)',pct:'İndirim oranı %',final:'Hepsi için alınacak toplam ₺'}[dMode]||'';$('dVal').value='';paintSum();if(dMode!=='none')$('dVal').focus()});
+$('dVal').addEventListener('input',paintSum);
+
+// ---------- orders ----------
+let orders=[];try{orders=JSON.parse(localStorage.getItem(OKEY)||'[]')}catch(e){}
+const saveO=()=>{try{localStorage.setItem(OKEY,JSON.stringify(orders.slice(0,30)))}catch(e){}};
+function makeTitle(){const d=new Date();let t=`siparis_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}_${pad(d.getSeconds())}`;
+  let x=t,i=0;while(orders.some(o=>o.title===x+'.txt'))x=t+'abcdefgh'[i++];return x+'.txt'}
+const PAYTXT={YOK:'Ekrana ekle',HALKBANK:'Halkbank POS',VAKIFBANK:'Vakıfbank POS',NAKIT:'Nakit'};
+$('sPay').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;const c=calc();
+  if(!st.items.length)return;if(c.err){$('sWarn').textContent=c.err;return}
+  const m=new Map();st.items.slice().reverse().forEach(x=>{const y=m.get(x.code);if(y)y.qty+=x.qty;else m.set(x.code,{code:x.code,qty:x.qty})});const items=[...m.values()];
+  const lines=items.map(i=>`barkod=${i.code}${i.qty>1?'x'+i.qty:''}`);if(c.line)lines.push(c.line);lines.push(`odeme=${b.dataset.v}`);
+  const np=['tarayıcıdan',`${c.pcs} adet`];const note=$('sNote').value.trim();if(note)np.push(note);
+  if(!c.noTag&&c.tagSum>0)np.push(`etiket toplamı ${c.tagSum}`+(isFinite(c.disc)&&c.disc>0?` -> ${r2(c.tagSum-c.disc)}`:''));
+  lines.push('not='+np.join(', '));
+  const dt=c.line?(c.line.startsWith('indirim=%')?'%'+c.line.slice(9):money(c.disc)):'';
+  const o={id:Math.random().toString(36).slice(2),title:makeTitle(),text:lines.join('\n')+'\n',items,pcs:c.pcs,pay:b.dataset.v,dt,at:Date.now(),st:'queued',why:'',res:''};
+  orders.unshift(o);saveO();
+  st.items=[];for(const k in lastSeen)delete lastSeen[k];save();$('sNote').value='';dMode='none';$('dMode').querySelector('[data-m=none]').click();
+  closeSale();paintOrders();stat('Sipariş gönderiliyor…','ok');send(o)});
+const inflight=new Set();
+async function send(o){if(inflight.has(o.id))return;if(!BR){o.st='queued';o.why='Köprü yok: tarayıcıyı Satış Gönder\'deki "Canlı tarayıcı"dan aç.';saveO();paintOrders();return}
+  inflight.add(o.id);o.st='sending';paintOrders();
+  try{const r=await br('order',{title:o.title,text:o.text},15000);
+    if(r&&r.ok){o.st='sent';o.sentAt=Date.now();o.why='';stat(`${o.items.length} ürün bota gitti.`,'ok')}
+    else{o.st='queued';o.why='Köprü kabul etmedi ('+((r&&r.err)||'?')+').'}}
+  catch(e){o.st='queued';o.why='İnternet ya da Drive yanıt vermedi; telefonda bekliyor, kendisi tekrar dener.'}
+  finally{inflight.delete(o.id);saveO();paintOrders();tick()}}
+// the bridge never writes the same order twice, so a waiting order is simply sent again
+let timer=0,ticking=false;
+async function tick(){clearTimeout(timer);if(!BR||ticking||document.hidden)return;ticking=true;
+  try{for(const o of orders){if(o.st==='queued')await send(o);
+      else if(o.st==='sent'||o.st==='late'){try{const r=await br('result',{stem:o.title.replace(/\.txt$/,'')},15000);
+          if(r&&r.ok&&(r.st==='done'||r.st==='error')){o.st=r.st;o.res=r.res||''}
+          else if(o.st==='sent'&&Date.now()-o.sentAt>6*60e3)o.st='late'}catch(e){}}}}
+  finally{ticking=false;saveO();paintOrders();
+    if(orders.some(o=>['queued','sent','late'].includes(o.st)))timer=setTimeout(tick,orders.some(o=>o.st==='sent'||o.st==='queued')?12000:60000)}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+const CH={queued:['Telefonda bekliyor','wait'],sending:['Gönderiliyor…','go'],sent:['Bota gitti · sonuç bekleniyor','go'],late:['Kuyrukta · bilgisayar açılınca düşer','wait'],done:['Tamam','ok'],error:['Bot hata verdi','bad']};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function paintOrders(){$('sentBox').hidden=!orders.length;
+  $('sent').innerHTML=orders.slice(0,10).map(o=>{const[ct,cc]=CH[o.st]||['?',''],d=new Date(o.at);
+    return`<li><div class="l1"><b>${o.items.length} ürün · ${o.pcs} adet</b><span class="chip ${cc}">${ct}</span></div>
+      <div class="l2">${pad(d.getHours())}:${pad(d.getMinutes())} · ${PAYTXT[o.pay]||o.pay}${o.dt?' · indirim '+esc(o.dt):''}\n${o.items.map(i=>i.code+(i.qty>1?' ×'+i.qty:'')).join(', ')}</div>
+      ${o.why&&o.st==='queued'?`<div class="l2">${esc(o.why)}</div>`:''}${o.res?`<div class="l2">${esc(o.res)}</div>`:''}
+      ${o.st==='late'?'<div class="l2">Bot henüz almadı; bilgisayar kapalı olabilir. Sipariş Drive kuyruğunda bekliyor. Tekrar gönderme.</div>':''}
+      ${['done','error'].includes(o.st)?`<button type="button" data-del="${o.id}">Listeden kaldır</button>`:''}</li>`}).join('')}
+$('sent').addEventListener('click',e=>{const id=e.target.dataset&&e.target.dataset.del;if(!id)return;orders=orders.filter(o=>o.id!==id);saveO();paintOrders()});
+paintOrders();tick();
 
 paint();
 if(!st.items.length&&!st.last)stat('Başlamak için kameraya dokun.');
