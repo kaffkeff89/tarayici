@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1426">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tarayıcı">
+<title>Barkod Tarayıcı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: kasada tek elle tutulan barkod tabancası — hızlı, sesli, kesin
+   IDEA: tabancanın vizörü: canlı görüntü, ortada beyaz okuma penceresi
+   PICTURE: üstte tam genişlik kamera; barkod okununca pencere yeşil yanar; altında okunanların fişi
+   COLOUR+TYPE: gece laciverti zemin, beyaz pencere, yeşil okundu; Figtree + Space Grotesk rakamlar
+   LAYOUT: tek sütun; vizör, durum satırı, liste, en altta sabit "Satış Gönder'e aktar" */
+:root{color-scheme:dark;--bg:#0b1426;--panel:#13213a;--ink:#e8edf6;--mute:#9aa7bd;--line:#24365a;--ok:#16a865;--bad:#e05252;--navy:#13233f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.num{font-family:"Space Grotesk",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offset:2px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+.top h1{margin:0;font-size:20px;font-weight:800;line-height:1.1}
+.tools{display:flex;gap:6px}
+.tools button{height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:14px;font-weight:600}
+.tools button[aria-pressed=true]{background:#f5d76e;color:#111;border-color:#f5d76e}
+.view{position:relative;height:min(54vh,520px);background:#000;overflow:hidden}
+.view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.win{position:absolute;left:8%;right:8%;top:22%;bottom:22%;border:3px solid rgba(255,255,255,.95);border-radius:16px;box-shadow:0 0 0 9999px rgba(5,10,20,.45);transition:border-color .15s,box-shadow .15s}
+.win::after{content:"";position:absolute;left:10%;right:10%;top:50%;height:2px;background:rgba(255,80,80,.85)}
+.view.hit .win{border-color:var(--ok);box-shadow:0 0 0 9999px rgba(22,168,101,.35)}
+.view.hit .win::after{background:var(--ok)}
+.start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:0;background:rgba(5,10,20,.7);font-size:24px;font-weight:800;color:#fff;padding:20px;text-align:center}
+.start span{font-size:15px;font-weight:400;color:#c9d4ea}
+.camlbl{position:absolute;left:10px;bottom:8px;margin:0;font-size:12px;color:#c9d4ea;background:rgba(5,10,20,.6);padding:2px 8px;border-radius:999px}
+.zoom{display:flex;align-items:center;gap:10px;padding:10px 16px 0;font-size:14px;color:var(--mute)}
+.zoom input{flex:1;accent-color:#7fa6ff;height:32px}
+.stat{margin:10px 16px 0;min-height:24px;font-size:16px;font-weight:600}
+.stat.ok{color:var(--ok)}.stat.bad{color:var(--bad)}
+.list{margin:10px 16px 0;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+.lh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lh h2{margin:0;font-size:17px;font-weight:800}
+.lh span{font-size:14px;color:var(--mute)}
+#list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+#list li{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+#list li.new{border-color:var(--ok)}
+#list .code{flex:1;font-size:18px;font-weight:700}
+#list .empty{display:block;color:var(--mute);font-size:15px;background:none;border-style:dashed}
+.mini{display:flex;align-items:center;gap:4px}
+.mini button,.del{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:20px;font-weight:600}
+.mini output{min-width:26px;text-align:center;font-weight:700;font-size:18px}
+.del{border-radius:50%;font-size:15px}
+.last{margin:12px 0 0;font-size:14px;color:var(--mute)}
+.last button{border:0;background:none;color:#7fa6ff;text-decoration:underline;padding:0;min-height:32px}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.go{flex:1;height:58px;border-radius:14px;border:0;background:var(--ok);color:#fff;font-size:18px;font-weight:800}
+.go:disabled{background:var(--panel);color:var(--mute)}
+.clr{height:58px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:none;font-weight:700}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 10px 10px 14px;border-radius:12px;background:#e8edf6;color:#0f1b30;font-size:15px;box-shadow:0 10px 30px -10px rgba(0,0,0,.6)}
+.toast button{height:40px;padding:0 14px;border-radius:9px;border:0;background:var(--navy);color:#fff;font-weight:700;flex:none}
+.help{margin:14px 0 0;font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><h1>Barkod tarayıcı</h1><div class="tools"><button type="button" id="torch" hidden aria-pressed="false">Işık</button><button type="button" id="camBtn" hidden>Kamera değiştir</button></div></header>
+<div class="view" id="view">
+  <video id="vid" playsinline muted autoplay></video>
+  <div class="win" id="win" aria-hidden="true"></div>
+  <button type="button" class="start" id="start">Taramayı başlat<span>Kamera açılır. Barkodu beyaz kutunun içine getir, okununca bip sesi gelir.</span></button>
+  <p class="camlbl" id="camLbl" hidden></p>
+</div>
+<div class="zoom" id="zoomRow" hidden><span>Yakınlaştır</span><input type="range" id="zoom" aria-label="Yakınlaştırma"></div>
+<p class="stat" id="stat" role="status"></p>
+<section class="list" aria-labelledby="lH">
+  <div class="lh"><h2 id="lH">Okunanlar</h2><span id="cnt"></span></div>
+  <ul id="list"></ul>
+  <p class="last" id="last"></p>
+  <p class="help">Çok yakından bulanık çıkarsa telefonu biraz uzaklaştır (20–30 cm); kutu yine de okur. iPhone'da kamerayı her seferinde sormasın diye: Safari'de adres çubuğundaki aA → Web Sitesi Ayarları → Kamera → İzin Ver.</p>
+</section>
+<div class="bar"><button type="button" class="go" id="go" disabled>Satış Gönder'e aktar</button><button type="button" class="clr" id="clr">Temizle</button></div>
+<div class="toast" id="toast" hidden role="status"><span id="toastTxt"></span><button type="button" id="undo">Geri al</button></div>
+
+<script src="zxing.min.js"></script>
+<script>
+{
+const SG='https://claude.ai/artifact/KH9USpYyhaz3BTjy3iBoSE';
+const KEY='tanis-tarayici-v1',CAMKEY='tanis-tarayici-kamera',ZKEY='tanis-tarayici-zoom';
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+function eanOk(c){if(!/^\d{13}$/.test(c))return false;const d=c.split('').map(Number),last=d.pop();let s=0;d.reverse().forEach((n,i)=>{s+=n*(i%2===0?3:1)});return (10-s%10)%10===last}
+const isOurs=c=>eanOk(c)&&c.startsWith('869');
+function stat(t,cls){$('stat').textContent=t;$('stat').className='stat'+(cls?' '+cls:'')}
+
+// ---------- list (kept on the phone, so a reload loses nothing) ----------
+let st={items:[],last:null};
+try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+function paint(fresh){const n=st.items.reduce((s,x)=>s+x.qty,0);
+  $('cnt').textContent=st.items.length?`${st.items.length} ürün · ${n} adet`:'';
+  $('list').innerHTML=st.items.length?st.items.map((x,i)=>`<li${x.code===fresh?' class="new"':''}><span class="code num">${x.code}</span><div class="mini"><button type="button" data-a="minus" data-i="${i}" aria-label="Adet azalt">−</button><output class="num">${x.qty}</output><button type="button" data-a="plus" data-i="${i}" aria-label="Adet artır">+</button></div><button type="button" class="del" data-a="del" data-i="${i}" aria-label="Listeden sil">✕</button></li>`).join('')
+    :'<li class="empty">Henüz okunan yok. Barkodu beyaz kutunun içine getir.</li>';
+  $('go').disabled=!st.items.length;$('go').textContent=st.items.length?`Satış Gönder'e aktar (${n})`:'Satış Gönder\'e aktar';
+  const l=st.last;$('last').innerHTML=l?`Son aktarılan: ${l.items.length} ürün, ${pad(new Date(l.at).getHours())}:${pad(new Date(l.at).getMinutes())} · <button type="button" id="again">Tekrar aktar</button>`:''}
+$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,x=st.items[i];if(!x)return;
+  if(b.dataset.a==='del')st.items.splice(i,1);else x.qty=Math.max(1,Math.min(20,x.qty+(b.dataset.a==='plus'?1:-1)));save();paint()});
+$('clr').onclick=()=>{if(!st.items.length)return;const keep=st.items.slice();st.items=[];save();paint();toast('Liste temizlendi.',()=>{st.items=keep;save();paint()})};
+
+// ---------- feedback ----------
+let ac=null,toastT=0;
+function unlock(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
+function beep(f,ms){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='square';o.frequency.value=f;o.connect(g);g.connect(ac.destination);
+  g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.0001,t+ms/1000);o.start(t);o.stop(t+ms/1000+.02)}catch(e){}}
+function toast(t,undo){clearTimeout(toastT);$('toastTxt').textContent=t;$('undo').hidden=!undo;$('undo').onclick=()=>{$('toast').hidden=true;if(undo)undo()};$('toast').hidden=false;toastT=setTimeout(()=>{$('toast').hidden=true},4000)}
+
+// ---------- counting a read ----------
+// A code counts after two matching reads. While it stays in the box it is not counted again; once it has been
+// out of sight for 2 s, reading it again adds one more (a second shirt with the same barcode).
+const lastSeen={},streak={},armed={};
+function read(code){const now=performance.now(),gap=now-(lastSeen[code]||-1e9);lastSeen[code]=now;
+  if(gap>2000){armed[code]=true;streak[code]=1;return}
+  streak[code]=(streak[code]||0)+1;
+  if(armed[code]&&streak[code]>=2){armed[code]=false;count(code)}}
+function count(code){const x=st.items.find(y=>y.code===code);
+  if(x){x.qty=Math.min(20,x.qty+1);save();paint(code);beep(1320,160);stat(`${code} tekrar okundu: ${x.qty} adet`,'ok');
+    toast(`Aynı barkod tekrar okundu, ${x.qty} adet oldu.`,()=>{x.qty=Math.max(1,x.qty-1);save();paint()})}
+  else{st.items.unshift({code,qty:1});save();paint(code);beep(1760,90);stat(`Okundu: ${code}`,'ok');
+    toast(`${code} eklendi.`,()=>{st.items=st.items.filter(y=>y.code!==code);save();paint()})}
+  try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+  $('view').classList.add('hit');setTimeout(()=>$('view').classList.remove('hit'),350)}
+
+// ---------- camera ----------
+let stream=null,track=null,running=false,devs=[],torchOn=false,wantCam=false,tried=false;
+function stopCam(){running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=track=null;$('vid').srcObject=null}
+async function startCam(devId){stopCam();
+  const v={width:{ideal:1920},height:{ideal:1080}};if(devId)v.deviceId={exact:devId};else v.facingMode={ideal:'environment'};
+  try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
+  catch(e){if(devId){localStorage.removeItem(CAMKEY);return startCam()}throw e}
+  track=stream.getVideoTracks()[0];$('vid').srcObject=stream;try{await $('vid').play()}catch(e){}
+  const caps=track.getCapabilities?track.getCapabilities():{};
+  if(caps.focusMode&&caps.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+  $('torch').hidden=!caps.torch;torchOn=false;$('torch').setAttribute('aria-pressed','false');
+  if(caps.zoom&&caps.zoom.max>caps.zoom.min){const z=$('zoom');z.min=caps.zoom.min;z.max=caps.zoom.max;z.step=caps.zoom.step||.1;
+    const want=Math.min(caps.zoom.max,Math.max(caps.zoom.min,+localStorage.getItem(ZKEY)||caps.zoom.min));z.value=want;setZoom(want);$('zoomRow').hidden=false}
+  else $('zoomRow').hidden=true;
+  // back cameras have names only after permission. On iPhones with several lenses the "triple / dual wide"
+  // camera switches to the close-up (macro) lens by itself, so it is preferred when nothing was chosen yet.
+  try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!/front|ön|facetime|user/i.test(d.label))}catch(e){devs=[]}
+  const cur=track.getSettings().deviceId;
+  if(!devId&&!tried){tried=true;const pref=devs.find(d=>/triple|üçlü|dual wide|çift geniş/i.test(d.label));if(pref&&pref.deviceId!==cur)return startCam(pref.deviceId)}
+  $('camBtn').hidden=devs.length<2;const d=devs.find(x=>x.deviceId===cur);$('camLbl').textContent=d?d.label:'';$('camLbl').hidden=!d||!d.label;
+  running=true;wantCam=true;$('start').hidden=true;stat('Barkodu beyaz kutuya getir.');loop()}
+function setZoom(z){if(track)track.applyConstraints({advanced:[{zoom:+z}]}).catch(()=>{})}
+$('zoom').addEventListener('input',e=>{setZoom(e.target.value);try{localStorage.setItem(ZKEY,e.target.value)}catch(x){}});
+$('torch').onclick=()=>{if(!track)return;torchOn=!torchOn;track.applyConstraints({advanced:[{torch:torchOn}]}).catch(()=>{});$('torch').setAttribute('aria-pressed',String(torchOn))};
+$('camBtn').onclick=()=>{if(devs.length<2)return;const cur=track&&track.getSettings().deviceId,i=devs.findIndex(d=>d.deviceId===cur),n=devs[(i+1)%devs.length];
+  try{localStorage.setItem(CAMKEY,n.deviceId)}catch(e){}startCam(n.deviceId).catch(camFail)};
+function camFail(e){stopCam();$('start').hidden=false;
+  stat(e&&e.name==='NotAllowedError'?'Kamera izni verilmedi. Safari\'de aA → Web Sitesi Ayarları → Kamera → İzin Ver, sonra tekrar başlat.':'Kamera açılamadı. Sayfayı yenileyip tekrar dene.','bad')}
+$('start').onclick=()=>{unlock();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){stat('Bu tarayıcı kamerayı açamıyor. Safari ya da Chrome ile aç.','bad');return}
+  stat('Kamera açılıyor…');startCam(localStorage.getItem(CAMKEY)||undefined).catch(camFail)};
+document.addEventListener('pointerdown',unlock);
+// the phone pauses hidden pages: let the camera go, and take it back when the page is in front again
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)stopCam()}else if(wantCam&&!running)startCam(localStorage.getItem(CAMKEY)||undefined).catch(camFail)});
+
+// ---------- reading frames ----------
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+let bd=null,reader=null,frame=0;
+if('BarcodeDetector' in window){try{bd=new BarcodeDetector({formats:['ean_13']})}catch(e){bd=null}}
+if(window.ZXing){const Z=window.ZXing,h=new Map();h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13]);reader=new Z.MultiFormatReader();reader.setHints(h)}
+// the white box on screen, as a region of the video frame (the video fills the view with object-fit: cover)
+function roi(W,H){const vr=$('view').getBoundingClientRect(),br=$('win').getBoundingClientRect(),s=Math.max(vr.width/W,vr.height/H),ox=(vr.width-W*s)/2,oy=(vr.height-H*s)/2;
+  const x=Math.max(0,(br.left-vr.left-ox)/s),y=Math.max(0,(br.top-vr.top-oy)/s);return{x,y,w:Math.min(W-x,br.width/s),h:Math.min(H-y,br.height/s)}}
+async function grab(){const v=$('vid'),W=v.videoWidth,H=v.videoHeight;if(!W||!H)return null;const r=roi(W,H);
+  const k=Math.min(1,1280/Math.max(r.w,r.h)),w=Math.round(r.w*k),h=Math.round(r.h*k);
+  // every other frame turned 90° for barcodes standing upright (the built-in detector turns by itself)
+  const turn=!bd&&(++frame%2===0);
+  if(turn){cv.width=h;cv.height=w;cx.save();cx.translate(h,0);cx.rotate(Math.PI/2);cx.drawImage(v,r.x,r.y,r.w,r.h,0,0,w,h);cx.restore()}
+  else{cv.width=w;cv.height=h;cx.drawImage(v,r.x,r.y,r.w,r.h,0,0,w,h)}
+  if(bd){for(const x of await bd.detect(cv))if(isOurs(x.rawValue))return x.rawValue;return null}
+  if(!reader)return null;const Z=window.ZXing,lim=Error.stackTraceLimit;Error.stackTraceLimit=0;
+  try{const t=reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText();return isOurs(t)?t:null}
+  catch(e){return null}finally{Error.stackTraceLimit=lim;reader.reset()}}
+async function loop(){if(!running)return;let t=null;try{t=await grab()}catch(e){}if(t)read(t);if(running)setTimeout(loop,bd?60:80)}
+
+// ---------- hand the list to Satış Gönder ----------
+// The list goes in the link (#sg-…) and on the clipboard. If the Claude app drops the link's end,
+// it can be pasted into Satış Gönder's "Barkodu elle yaz" box. The token stops a second import of the same list.
+function handOver(l){try{navigator.clipboard&&navigator.clipboard.writeText(l.txt).catch(()=>{})}catch(e){}
+  const w=window.open(l.url,'_blank');if(!w)location.href=l.url}
+$('go').onclick=()=>{if(!st.items.length)return;const items=st.items.slice().reverse(),tok=Math.random().toString(36).slice(2,7);
+  const list=items.map(x=>x.code+(x.qty>1?'x'+x.qty:''));
+  const l={items,at:Date.now(),url:`${SG}#sg-${tok}-${list.join('-')}`,txt:`Satış Gönder listesi sg-${tok}: ${list.join(' ')}`};
+  st.last=l;st.items=[];for(const k in lastSeen)delete lastSeen[k];save();paint();
+  stat('Liste aktarıldı. Satış Gönder açılıyor…','ok');handOver(l)};
+$('last').addEventListener('click',e=>{if(e.target.id==='again'&&st.last)handOver(st.last)});
+
+paint();
+if(!st.items.length&&!st.last)stat('Başlamak için kameraya dokun.');
+}
+</script>
+</body>
+</html>
