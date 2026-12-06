@@ -49,6 +49,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 #list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
 #list li{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 #list li.new{border-color:var(--ok)}
+#list .th{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;background:#fff}
 #list .code{flex:1;font-size:18px;font-weight:700}
 #list .empty{display:block;color:var(--mute);font-size:15px;background:none;border-style:dashed}
 .mini{display:flex;align-items:center;gap:4px}
@@ -104,7 +105,7 @@ try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 function paint(fresh){const n=st.items.reduce((s,x)=>s+x.qty,0);
   $('cnt').textContent=st.items.length?`${st.items.length} ürün · ${n} adet`:'';
-  $('list').innerHTML=st.items.length?st.items.map((x,i)=>`<li${x.code===fresh?' class="new"':''}><span class="code num">${x.code}</span><div class="mini"><button type="button" data-a="minus" data-i="${i}" aria-label="Adet azalt">−</button><output class="num">${x.qty}</output><button type="button" data-a="plus" data-i="${i}" aria-label="Adet artır">+</button></div><button type="button" class="del" data-a="del" data-i="${i}" aria-label="Listeden sil">✕</button></li>`).join('')
+  $('list').innerHTML=st.items.length?st.items.map((x,i)=>`<li${x.code===fresh?' class="new"':''}>${x.img?`<img class="th" src="data:image/jpeg;base64,${x.img}" alt="">`:''}<span class="code num">${x.code}</span><div class="mini"><button type="button" data-a="minus" data-i="${i}" aria-label="Adet azalt">−</button><output class="num">${x.qty}</output><button type="button" data-a="plus" data-i="${i}" aria-label="Adet artır">+</button></div><button type="button" class="del" data-a="del" data-i="${i}" aria-label="Listeden sil">✕</button></li>`).join('')
     :'<li class="empty">Henüz okunan yok. Barkodu ekrana getir.</li>';
   $('go').disabled=!st.items.length;$('go').textContent=st.items.length?`Satış Gönder'e aktar (${n})`:'Satış Gönder\'e aktar';
   const l=st.last;$('last').innerHTML=l?`Son aktarılan: ${l.items.length} ürün, ${pad(new Date(l.at).getHours())}:${pad(new Date(l.at).getMinutes())} · <button type="button" id="again">Tekrar aktar</button>`:''}
@@ -132,10 +133,20 @@ function read(code){const now=performance.now(),gap=now-(lastSeen[code]||-1e9);l
   streak[code]=(streak[code]||0)+1;
   if(armed[code]&&streak[code]>=2){armed[code]=false;count(code);return}
   if(!armed[code]&&st.items.some(y=>y.code===code))showPlus(code)}
+// A small photo of the label (bars, name above, price below) is taken from the frame that was just read,
+// so Satış Gönder can read the price from it, as it does for a photo taken by hand.
+let lastPts=null;const snapC=document.createElement('canvas');
+function snap(){try{if(!cv.width||!cv.height)return null;let x0=0,y0=0,x1=cv.width,y1=cv.height;
+    if(lastPts&&lastPts.length>=2){const xs=lastPts.map(p=>p[0]),ys=lastPts.map(p=>p[1]),a=Math.min(...xs),b=Math.max(...xs),w=Math.max(40,b-a),y=(Math.min(...ys)+Math.max(...ys))/2;
+      x0=Math.max(0,a-.45*w);x1=Math.min(cv.width,b+.65*w);y0=Math.max(0,y-.8*w);y1=Math.min(cv.height,y+.85*w)}
+    const k=Math.min(1.5,460/Math.max(x1-x0,y1-y0));snapC.width=Math.round((x1-x0)*k);snapC.height=Math.round((y1-y0)*k);
+    snapC.getContext('2d').drawImage(cv,x0,y0,x1-x0,y1-y0,0,0,snapC.width,snapC.height);
+    return snapC.toDataURL('image/jpeg',.58).split(',')[1]}catch(e){return null}}
 function count(code){const x=st.items.find(y=>y.code===code);
+  if(x&&!x.img)x.img=snap();
   if(x){x.qty=Math.min(20,x.qty+1);save();paint(code);beep(1320,160);stat(`${code} tekrar okundu: ${x.qty} adet`,'ok');
     toast(`Aynı barkod tekrar okundu, ${x.qty} adet oldu.`,()=>{x.qty=Math.max(1,x.qty-1);save();paint()})}
-  else{st.items.unshift({code,qty:1});save();paint(code);beep(1760,90);stat(`Okundu: ${code}`,'ok');
+  else{st.items.unshift({code,qty:1,img:snap()});save();paint(code);beep(1760,90);stat(`Okundu: ${code}`,'ok');
     toast(`${code} eklendi.`,()=>{st.items=st.items.filter(y=>y.code!==code);save();paint()})}
   try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
   $('view').classList.add('hit');setTimeout(()=>$('view').classList.remove('hit'),350)}
@@ -203,9 +214,10 @@ async function grab(){const v=$('vid'),W=v.videoWidth,H=v.videoHeight;if(!W||!H)
   const k=Math.min(1.5,(f%2===0?1100:1280)/Math.max(r.w,r.h)),w=Math.round(r.w*k),h=Math.round(r.h*k);
   if(turn){cv.width=h;cv.height=w;cx.save();cx.translate(h,0);cx.rotate(Math.PI/2);cx.drawImage(v,r.x,r.y,r.w,r.h,0,0,w,h);cx.restore()}
   else{cv.width=w;cv.height=h;cx.drawImage(v,r.x,r.y,r.w,r.h,0,0,w,h)}
-  if(bd){for(const x of await bd.detect(cv))if(isOurs(x.rawValue))return x.rawValue;return null}
+  if(bd){for(const x of await bd.detect(cv))if(isOurs(x.rawValue)){lastPts=(x.cornerPoints||[]).map(p=>[p.x,p.y]);return x.rawValue}return null}
   if(!reader)return null;const Z=window.ZXing,lim=Error.stackTraceLimit;Error.stackTraceLimit=0;
-  try{const t=reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText();return isOurs(t)?t:null}
+  try{const res=reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))),t=res.getText();if(!isOurs(t))return null;
+    try{lastPts=(res.getResultPoints()||[]).map(p=>[p.getX(),p.getY()])}catch(e){lastPts=null}return t}
   catch(e){return null}finally{Error.stackTraceLimit=lim;reader.reset()}}
 async function loop(){if(!running)return;let t=null;try{t=await grab()}catch(e){}if(t)read(t);if(running)setTimeout(loop,bd?40:15)}
 
@@ -216,7 +228,8 @@ function handOver(l){try{navigator.clipboard&&navigator.clipboard.writeText(l.tx
   const w=window.open(l.url,'_blank');if(!w)location.href=l.url}
 $('go').onclick=()=>{if(!st.items.length)return;const items=st.items.slice().reverse(),tok=Math.random().toString(36).slice(2,7);
   const list=items.map(x=>x.code+(x.qty>1?'x'+x.qty:''));
-  const l={items,at:Date.now(),url:`${SG}#sg-${tok}-${list.join('-')}`,txt:`Satış Gönder listesi sg-${tok}: ${list.join(' ')}`};
+  let pics='',room=360000;for(const x of items){if(!x.img)continue;const b=x.img.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');if(b.length>room)break;room-=b.length;pics+=`~${x.code}:${b}`}
+  const l={items:items.map(x=>({code:x.code,qty:x.qty})),at:Date.now(),url:`${SG}#sg-${tok}-${list.join('-')}${pics}`,txt:`Satış Gönder listesi sg-${tok}: ${list.join(' ')}`};
   st.last=l;st.items=[];for(const k in lastSeen)delete lastSeen[k];save();paint();
   stat('Liste aktarıldı. Satış Gönder açılıyor…','ok');handOver(l)};
 $('last').addEventListener('click',e=>{if(e.target.id==='again'&&st.last)handOver(st.last)});
