@@ -36,6 +36,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 .view.hit .win::after{background:var(--ok)}
 .start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:0;background:rgba(5,10,20,.7);font-size:24px;font-weight:800;color:#fff;padding:20px;text-align:center}
 .start span{font-size:15px;font-weight:400;color:#c9d4ea}
+.plus{position:absolute;right:10px;bottom:10px;height:52px;padding:0 18px;border-radius:999px;border:0;background:var(--ok);color:#fff;font-size:17px;font-weight:800;box-shadow:0 8px 20px -6px rgba(0,0,0,.6)}
 .camlbl{position:absolute;left:10px;bottom:8px;margin:0;font-size:12px;color:#c9d4ea;background:rgba(5,10,20,.6);padding:2px 8px;border-radius:999px}
 .zoom{display:flex;align-items:center;gap:10px;padding:10px 16px 0;font-size:14px;color:var(--mute)}
 .zoom input{flex:1;accent-color:#7fa6ff;height:32px}
@@ -73,6 +74,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
   <div class="win" id="win" aria-hidden="true"></div>
   <button type="button" class="start" id="start">Taramayı başlat<span>Kamera açılır. Barkodu ekrana getir, kutuya tam oturması gerekmez; okununca bip sesi gelir.</span></button>
   <p class="camlbl" id="camLbl" hidden></p>
+  <button type="button" class="plus" id="plusBtn" hidden>+1 aynı ürün</button>
 </div>
 <div class="zoom" id="zoomRow" hidden><span>Yakınlaştır</span><input type="range" id="zoom" aria-label="Yakınlaştırma"></div>
 <p class="stat" id="stat" role="status"></p>
@@ -80,7 +82,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
   <div class="lh"><h2 id="lH">Okunanlar</h2><span id="cnt"></span></div>
   <ul id="list"></ul>
   <p class="last" id="last"></p>
-  <p class="help">Çok yakından bulanık çıkarsa telefonu biraz uzaklaştır (20–30 cm). Barkodun kutuya tam oturması gerekmez, ekranda görünmesi yeter. iPhone'da kamerayı her seferinde sormasın diye: Safari'de adres çubuğundaki aA → Web Sitesi Ayarları → Kamera → İzin Ver.</p>
+  <p class="help">Çok yakından bulanık çıkarsa telefonu biraz uzaklaştır (20–30 cm). Barkodun kutuya tam oturması gerekmez, ekranda görünmesi yeter. Aynı barkodlu ürünleri art arda okutuyorsan her etiketten sonra telefonu bir an kaydır ya da kameradaki yeşil "+1 aynı ürün" tuşuna bas. iPhone'da kamerayı her seferinde sormasın diye: Safari'de adres çubuğundaki aA → Web Sitesi Ayarları → Kamera → İzin Ver.</p>
 </section>
 <div class="bar"><button type="button" class="go" id="go" disabled>Satış Gönder'e aktar</button><button type="button" class="clr" id="clr">Temizle</button></div>
 <div class="toast" id="toast" hidden role="status"><span id="toastTxt"></span><button type="button" id="undo">Geri al</button></div>
@@ -118,13 +120,18 @@ function beep(f,ms){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createG
 function toast(t,undo){clearTimeout(toastT);$('toastTxt').textContent=t;$('undo').hidden=!undo;$('undo').onclick=()=>{$('toast').hidden=true;if(undo)undo()};$('toast').hidden=false;toastT=setTimeout(()=>{$('toast').hidden=true},4000)}
 
 // ---------- counting a read ----------
-// A code counts after two matching reads. While it stays in the box it is not counted again; once it has been
-// out of sight for 2 s, reading it again adds one more (a second shirt with the same barcode).
-const lastSeen={},streak={},armed={};
+// A code counts after two matching reads. While it stays in view it is not counted again. Once no read
+// of it has come for GAP ms (the next label of a stack, the phone moved away), reading it again adds one.
+// While the same code stays in view, a "+1" button lets you add the next identical product by hand.
+const GAP=800;
+const lastSeen={},streak={},armed={};let plusCode=null,plusT=0;
+function showPlus(code){plusCode=code;$('plusBtn').hidden=false;clearTimeout(plusT);plusT=setTimeout(()=>{$('plusBtn').hidden=true;plusCode=null},1500)}
+$('plusBtn').onclick=()=>{if(plusCode){lastSeen[plusCode]=performance.now();armed[plusCode]=false;count(plusCode)}};
 function read(code){const now=performance.now(),gap=now-(lastSeen[code]||-1e9);lastSeen[code]=now;
-  if(gap>2000){armed[code]=true;streak[code]=1;return}
+  if(gap>GAP){armed[code]=true;streak[code]=1;return}
   streak[code]=(streak[code]||0)+1;
-  if(armed[code]&&streak[code]>=2){armed[code]=false;count(code)}}
+  if(armed[code]&&streak[code]>=2){armed[code]=false;count(code);return}
+  if(!armed[code]&&st.items.some(y=>y.code===code))showPlus(code)}
 function count(code){const x=st.items.find(y=>y.code===code);
   if(x){x.qty=Math.min(20,x.qty+1);save();paint(code);beep(1320,160);stat(`${code} tekrar okundu: ${x.qty} adet`,'ok');
     toast(`Aynı barkod tekrar okundu, ${x.qty} adet oldu.`,()=>{x.qty=Math.max(1,x.qty-1);save();paint()})}
