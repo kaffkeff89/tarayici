@@ -30,7 +30,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 .tools button[aria-pressed=true]{background:#f5d76e;color:#111;border-color:#f5d76e}
 .view{position:relative;height:min(54vh,520px);background:#000;overflow:hidden}
 .view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.win{position:absolute;left:8%;right:8%;top:22%;bottom:22%;border:3px solid rgba(255,255,255,.95);border-radius:16px;box-shadow:0 0 0 9999px rgba(5,10,20,.45);transition:border-color .15s,box-shadow .15s}
+.win{position:absolute;left:5%;right:5%;top:16%;bottom:16%;border:3px solid rgba(255,255,255,.95);border-radius:16px;box-shadow:0 0 0 9999px rgba(5,10,20,.45);transition:border-color .15s,box-shadow .15s}
 .win::after{content:"";position:absolute;left:10%;right:10%;top:50%;height:2px;background:rgba(255,80,80,.85)}
 .view.hit .win{border-color:var(--ok);box-shadow:0 0 0 9999px rgba(22,168,101,.35)}
 .view.hit .win::after{background:var(--ok)}
@@ -71,7 +71,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 <div class="view" id="view">
   <video id="vid" playsinline muted autoplay></video>
   <div class="win" id="win" aria-hidden="true"></div>
-  <button type="button" class="start" id="start">Taramayı başlat<span>Kamera açılır. Barkodu beyaz kutunun içine getir, okununca bip sesi gelir.</span></button>
+  <button type="button" class="start" id="start">Taramayı başlat<span>Kamera açılır. Barkodu ekrana getir, kutuya tam oturması gerekmez; okununca bip sesi gelir.</span></button>
   <p class="camlbl" id="camLbl" hidden></p>
 </div>
 <div class="zoom" id="zoomRow" hidden><span>Yakınlaştır</span><input type="range" id="zoom" aria-label="Yakınlaştırma"></div>
@@ -80,7 +80,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
   <div class="lh"><h2 id="lH">Okunanlar</h2><span id="cnt"></span></div>
   <ul id="list"></ul>
   <p class="last" id="last"></p>
-  <p class="help">Çok yakından bulanık çıkarsa telefonu biraz uzaklaştır (20–30 cm); kutu yine de okur. iPhone'da kamerayı her seferinde sormasın diye: Safari'de adres çubuğundaki aA → Web Sitesi Ayarları → Kamera → İzin Ver.</p>
+  <p class="help">Çok yakından bulanık çıkarsa telefonu biraz uzaklaştır (20–30 cm). Barkodun kutuya tam oturması gerekmez, ekranda görünmesi yeter. iPhone'da kamerayı her seferinde sormasın diye: Safari'de adres çubuğundaki aA → Web Sitesi Ayarları → Kamera → İzin Ver.</p>
 </section>
 <div class="bar"><button type="button" class="go" id="go" disabled>Satış Gönder'e aktar</button><button type="button" class="clr" id="clr">Temizle</button></div>
 <div class="toast" id="toast" hidden role="status"><span id="toastTxt"></span><button type="button" id="undo">Geri al</button></div>
@@ -103,7 +103,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 function paint(fresh){const n=st.items.reduce((s,x)=>s+x.qty,0);
   $('cnt').textContent=st.items.length?`${st.items.length} ürün · ${n} adet`:'';
   $('list').innerHTML=st.items.length?st.items.map((x,i)=>`<li${x.code===fresh?' class="new"':''}><span class="code num">${x.code}</span><div class="mini"><button type="button" data-a="minus" data-i="${i}" aria-label="Adet azalt">−</button><output class="num">${x.qty}</output><button type="button" data-a="plus" data-i="${i}" aria-label="Adet artır">+</button></div><button type="button" class="del" data-a="del" data-i="${i}" aria-label="Listeden sil">✕</button></li>`).join('')
-    :'<li class="empty">Henüz okunan yok. Barkodu beyaz kutunun içine getir.</li>';
+    :'<li class="empty">Henüz okunan yok. Barkodu ekrana getir.</li>';
   $('go').disabled=!st.items.length;$('go').textContent=st.items.length?`Satış Gönder'e aktar (${n})`:'Satış Gönder\'e aktar';
   const l=st.last;$('last').innerHTML=l?`Son aktarılan: ${l.items.length} ürün, ${pad(new Date(l.at).getHours())}:${pad(new Date(l.at).getMinutes())} · <button type="button" id="again">Tekrar aktar</button>`:''}
 $('list').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,x=st.items[i];if(!x)return;
@@ -134,58 +134,73 @@ function count(code){const x=st.items.find(y=>y.code===code);
   $('view').classList.add('hit');setTimeout(()=>$('view').classList.remove('hit'),350)}
 
 // ---------- camera ----------
-let stream=null,track=null,running=false,devs=[],torchOn=false,wantCam=false,tried=false;
+// iPhone asks for the camera every time getUserMedia runs again after the stream was stopped.
+// So the stream is opened once and kept: going to the background only pauses reading, and the
+// chosen lens is remembered so the first start does not open the camera twice.
+let stream=null,track=null,running=false,devs=[],torchOn=false,wantCam=false,opening=null;
 function stopCam(){running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=track=null;$('vid').srcObject=null}
-async function startCam(devId){stopCam();
-  const v={width:{ideal:1920},height:{ideal:1080}};if(devId)v.deviceId={exact:devId};else v.facingMode={ideal:'environment'};
-  try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
-  catch(e){if(devId){localStorage.removeItem(CAMKEY);return startCam()}throw e}
-  track=stream.getVideoTracks()[0];$('vid').srcObject=stream;try{await $('vid').play()}catch(e){}
+const live=()=>track&&track.readyState==='live';
+async function openStream(devId){
+  const v={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}};if(devId)v.deviceId={exact:devId};else v.facingMode={ideal:'environment'};
+  try{return await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
+  catch(e){if(devId&&e&&e.name!=='NotAllowedError'){try{localStorage.removeItem(CAMKEY)}catch(x){}return openStream()}throw e}}
+async function startCam(devId){if(opening)return opening;opening=(async()=>{try{
+  if(live()&&(!devId||track.getSettings().deviceId===devId)){resume();return}
+  const ns=await openStream(devId);if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=ns;track=stream.getVideoTracks()[0];$('vid').srcObject=stream;try{await $('vid').play()}catch(e){}
+  track.addEventListener('ended',()=>{running=false;if(!document.hidden)showStart('Kamera kapandı. Devam etmek için dokun.')});
   const caps=track.getCapabilities?track.getCapabilities():{};
   if(caps.focusMode&&caps.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
   $('torch').hidden=!caps.torch;torchOn=false;$('torch').setAttribute('aria-pressed','false');
   if(caps.zoom&&caps.zoom.max>caps.zoom.min){const z=$('zoom');z.min=caps.zoom.min;z.max=caps.zoom.max;z.step=caps.zoom.step||.1;
     const want=Math.min(caps.zoom.max,Math.max(caps.zoom.min,+localStorage.getItem(ZKEY)||caps.zoom.min));z.value=want;setZoom(want);$('zoomRow').hidden=false}
   else $('zoomRow').hidden=true;
-  // back cameras have names only after permission. On iPhones with several lenses the "triple / dual wide"
-  // camera switches to the close-up (macro) lens by itself, so it is preferred when nothing was chosen yet.
   try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!/front|ön|facetime|user/i.test(d.label))}catch(e){devs=[]}
   const cur=track.getSettings().deviceId;
-  if(!devId&&!tried){tried=true;const pref=devs.find(d=>/triple|üçlü|dual wide|çift geniş/i.test(d.label));if(pref&&pref.deviceId!==cur)return startCam(pref.deviceId)}
+  // first time only: remember the multi-lens back camera (it switches to the close-up lens by itself), used from the next start on
+  if(!localStorage.getItem(CAMKEY)){const pref=devs.find(d=>/triple|üçlü|dual wide|çift geniş/i.test(d.label));try{localStorage.setItem(CAMKEY,(pref||devs.find(d=>d.deviceId===cur)||{}).deviceId||'')}catch(e){}}
   $('camBtn').hidden=devs.length<2;const d=devs.find(x=>x.deviceId===cur);$('camLbl').textContent=d?d.label:'';$('camLbl').hidden=!d||!d.label;
-  running=true;wantCam=true;$('start').hidden=true;stat('Barkodu beyaz kutuya getir.');loop()}
+  resume()}finally{opening=null}})();return opening}
+function resume(){wantCam=true;$('start').hidden=true;if(!running){running=true;stat('Barkodu ekrana getir.');loop()}}
+function showStart(t){$('start').hidden=false;if(t)$('start').firstChild.textContent=t}
 function setZoom(z){if(track)track.applyConstraints({advanced:[{zoom:+z}]}).catch(()=>{})}
 $('zoom').addEventListener('input',e=>{setZoom(e.target.value);try{localStorage.setItem(ZKEY,e.target.value)}catch(x){}});
 $('torch').onclick=()=>{if(!track)return;torchOn=!torchOn;track.applyConstraints({advanced:[{torch:torchOn}]}).catch(()=>{});$('torch').setAttribute('aria-pressed',String(torchOn))};
 $('camBtn').onclick=()=>{if(devs.length<2)return;const cur=track&&track.getSettings().deviceId,i=devs.findIndex(d=>d.deviceId===cur),n=devs[(i+1)%devs.length];
   try{localStorage.setItem(CAMKEY,n.deviceId)}catch(e){}startCam(n.deviceId).catch(camFail)};
-function camFail(e){stopCam();$('start').hidden=false;
+function camFail(e){stopCam();showStart('Taramayı başlat');
   stat(e&&e.name==='NotAllowedError'?'Kamera izni verilmedi. Safari\'de aA → Web Sitesi Ayarları → Kamera → İzin Ver, sonra tekrar başlat.':'Kamera açılamadı. Sayfayı yenileyip tekrar dene.','bad')}
-$('start').onclick=()=>{unlock();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){stat('Bu tarayıcı kamerayı açamıyor. Safari ya da Chrome ile aç.','bad');return}
-  stat('Kamera açılıyor…');startCam(localStorage.getItem(CAMKEY)||undefined).catch(camFail)};
+function go(){unlock();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){stat('Bu tarayıcı kamerayı açamıyor. Safari ya da Chrome ile aç.','bad');return}
+  stat('Kamera açılıyor…');startCam(localStorage.getItem(CAMKEY)||undefined).catch(camFail)}
+$('start').onclick=go;
 document.addEventListener('pointerdown',unlock);
-// the phone pauses hidden pages: let the camera go, and take it back when the page is in front again
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)stopCam()}else if(wantCam&&!running)startCam(localStorage.getItem(CAMKEY)||undefined).catch(camFail)});
+// background: stop reading but keep the camera; back in front: carry on, and only reopen if the phone closed it
+document.addEventListener('visibilitychange',()=>{if(document.hidden){running=false;return}
+  if(!wantCam)return;if(live()){try{$('vid').play()}catch(e){}resume()}else showStart('Devam etmek için dokun')});
+// camera already allowed for this site (Safari setting "İzin Ver"): open without the extra tap
+(async()=>{try{const p=await navigator.permissions.query({name:'camera'});if(p.state==='granted')go()}catch(e){}})();
 
 // ---------- reading frames ----------
+// Each frame tries one view in turn: the box, the whole picture, the box turned 90°, the whole picture turned 90°.
+// So the label does not have to sit exactly in the box, and an upright barcode is read too.
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
 let bd=null,reader=null,frame=0;
 if('BarcodeDetector' in window){try{bd=new BarcodeDetector({formats:['ean_13']})}catch(e){bd=null}}
-if(window.ZXing){const Z=window.ZXing,h=new Map();h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13]);reader=new Z.MultiFormatReader();reader.setHints(h)}
-// the white box on screen, as a region of the video frame (the video fills the view with object-fit: cover)
-function roi(W,H){const vr=$('view').getBoundingClientRect(),br=$('win').getBoundingClientRect(),s=Math.max(vr.width/W,vr.height/H),ox=(vr.width-W*s)/2,oy=(vr.height-H*s)/2;
-  const x=Math.max(0,(br.left-vr.left-ox)/s),y=Math.max(0,(br.top-vr.top-oy)/s);return{x,y,w:Math.min(W-x,br.width/s),h:Math.min(H-y,br.height/s)}}
-async function grab(){const v=$('vid'),W=v.videoWidth,H=v.videoHeight;if(!W||!H)return null;const r=roi(W,H);
-  const k=Math.min(1,1280/Math.max(r.w,r.h)),w=Math.round(r.w*k),h=Math.round(r.h*k);
-  // every other frame turned 90° for barcodes standing upright (the built-in detector turns by itself)
-  const turn=!bd&&(++frame%2===0);
+if(window.ZXing){const Z=window.ZXing,h=new Map();h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13]);h.set(Z.DecodeHintType.TRY_HARDER,true);reader=new Z.MultiFormatReader();reader.setHints(h)}
+// what is visible on screen (object-fit: cover crops the video) and the white box, as regions of the video frame
+function regions(W,H){const vr=$('view').getBoundingClientRect(),br=$('win').getBoundingClientRect(),s=Math.max(vr.width/W,vr.height/H),ox=(vr.width-W*s)/2,oy=(vr.height-H*s)/2;
+  const map=(l,t,w,h)=>{const x=Math.max(0,(l-ox)/s),y=Math.max(0,(t-oy)/s);return{x,y,w:Math.min(W-x,w/s),h:Math.min(H-y,h/s)}};
+  return{box:map(br.left-vr.left,br.top-vr.top,br.width,br.height),all:map(0,0,vr.width,vr.height)}}
+async function grab(){const v=$('vid'),W=v.videoWidth,H=v.videoHeight;if(!W||!H)return null;const R=regions(W,H);
+  const f=frame++%4,r=(f%2===0)?R.box:R.all,turn=!bd&&f>=2;
+  const k=Math.min(1.5,(f%2===0?1100:1280)/Math.max(r.w,r.h)),w=Math.round(r.w*k),h=Math.round(r.h*k);
   if(turn){cv.width=h;cv.height=w;cx.save();cx.translate(h,0);cx.rotate(Math.PI/2);cx.drawImage(v,r.x,r.y,r.w,r.h,0,0,w,h);cx.restore()}
   else{cv.width=w;cv.height=h;cx.drawImage(v,r.x,r.y,r.w,r.h,0,0,w,h)}
   if(bd){for(const x of await bd.detect(cv))if(isOurs(x.rawValue))return x.rawValue;return null}
   if(!reader)return null;const Z=window.ZXing,lim=Error.stackTraceLimit;Error.stackTraceLimit=0;
-  try{const t=reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText();return isOurs(t)?t:null}
+  try{const t=reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText();return isOurs(t)?t:null}
   catch(e){return null}finally{Error.stackTraceLimit=lim;reader.reset()}}
-async function loop(){if(!running)return;let t=null;try{t=await grab()}catch(e){}if(t)read(t);if(running)setTimeout(loop,bd?60:80)}
+async function loop(){if(!running)return;let t=null;try{t=await grab()}catch(e){}if(t)read(t);if(running)setTimeout(loop,bd?40:15)}
 
 // ---------- hand the list to Satış Gönder ----------
 // The list goes in the link (#sg-…) and on the clipboard. If the Claude app drops the link's end,
