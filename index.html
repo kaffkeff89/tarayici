@@ -82,6 +82,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .seg button{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:600;padding:0 4px}
 .seg button[aria-pressed=true]{background:#e8edf6;color:#0f1b30;border-color:#e8edf6}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.quick button{height:44px;border-radius:10px;border:2px dashed #3ddc84;background:transparent;color:#3ddc84;font-size:16px;font-weight:800}
+.quick button[aria-pressed=true]{background:#3ddc84;color:#0b1426;border-style:solid}
 .fld{display:grid;gap:4px;font-size:14px;color:var(--mute);margin-top:10px}
 .sum{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--bg);font-size:15px}
 .warn{color:var(--bad);font-size:14px;margin:8px 0 0}
@@ -125,6 +128,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
   <ul id="slist"></ul>
   <h3>Hepsine indirim</h3>
   <div class="seg" id="dMode"><button type="button" data-m="none" aria-pressed="true">Yok</button><button type="button" data-m="tl" aria-pressed="false">Tutar ₺</button><button type="button" data-m="pct" aria-pressed="false">Oran %</button><button type="button" data-m="final" aria-pressed="false">Son fiyat ₺</button></div>
+  <div class="quick" id="dQuick"><button type="button" data-p="10" aria-pressed="false">%10</button><button type="button" data-p="15" aria-pressed="false">%15</button><button type="button" data-p="20" aria-pressed="false">%20</button></div>
   <label class="fld" id="dValL" hidden><span id="dValT"></span><input id="dVal" class="num" inputmode="decimal" autocomplete="off"></label>
   <label class="fld">Not<input id="sNote" placeholder="isteğe bağlı" autocomplete="off"></label>
   <div class="sum" id="sSum"></div>
@@ -316,7 +320,7 @@ function calc(){const it=st.items,pcs=it.reduce((s,x)=>s+x.qty,0),noTag=it.filte
     else if(v>=tagSum)err='Son fiyat etiket toplamından düşük olmalı.';
     else{disc=r2(tagSum-v);line='indirim='+disc}}
   return{pcs,noTag,tagSum,disc,line,err}}
-function paintSum(){const c=calc();let t=`<b>${st.items.length} ürün · ${c.pcs} adet</b>`;
+function paintSum(){try{markQuick()}catch(e){}const c=calc();let t=`<b>${st.items.length} ürün · ${c.pcs} adet</b>`;
   if(c.tagSum>0)t+=` · etiket toplamı <b class="num">${money(c.tagSum)}</b>`+(c.noTag?` (${c.noTag} ürünün fiyatı yok)`:'');
   else t+=' · etiket fiyatı yok';
   if(c.line){const pct=c.line.startsWith('indirim=%');
@@ -338,7 +342,12 @@ $('slist').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)re
 $('dMode').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;dMode=b.dataset.m;
   $('dMode').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
   $('dValL').hidden=dMode==='none';$('dValT').textContent={tl:'İndirim tutarı ₺ (toplamdan düşülür)',pct:'İndirim oranı %',final:'Hepsi için alınacak toplam ₺'}[dMode]||'';$('dVal').value='';paintSum();if(dMode!=='none')$('dVal').focus()});
-$('dVal').addEventListener('input',paintSum);
+$('dVal').addEventListener('input',()=>{markQuick();paintSum()});
+// %10 / %15 / %20 in one tap
+function markQuick(){const v=$('dVal').value.trim();$('dQuick').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(dMode==='pct'&&v===b.dataset.p)))}
+$('dQuick').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;
+  const off=dMode==='pct'&&$('dVal').value.trim()===b.dataset.p;
+  $('dMode').querySelector(off?'[data-m=none]':'[data-m=pct]').click();if(!off){$('dVal').value=b.dataset.p;$('dVal').blur()}markQuick();paintSum()});
 
 // ---------- orders ----------
 let orders=[];try{orders=JSON.parse(localStorage.getItem(OKEY)||'[]')}catch(e){}
