@@ -288,9 +288,11 @@ $('last').addEventListener('click',e=>{if(e.target.id==='again'&&st.last)handOve
 // Satış Gönder opens this page with #k=<bridge address> (its Google Apps Script, read from Drive).
 // It is kept on the phone, so the next time the page works on its own too.
 const BKEY='tanis-kopru',OKEY='tanis-tarayici-siparis';let BR='';try{BR=localStorage.getItem(BKEY)||''}catch(e){}
-(()=>{const m=(location.hash||'').match(/#k=([^&]+)/);if(!m)return;
-  try{const u=decodeURIComponent(m[1]);if(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=\w+$/.test(u)){BR=u;localStorage.setItem(BKEY,u)}}catch(e){}
-  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}})();
+// The address stays in the link (#k=…), so a Safari bookmark or a home-screen icon made from this page
+// keeps working even where that browser has its own, empty storage.
+(()=>{const m=(location.hash||'').match(/#k=([^&]+)/);
+  if(m){try{const u=decodeURIComponent(m[1]);if(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=\w+$/.test(u)){BR=u;localStorage.setItem(BKEY,u)}}catch(e){}}
+  if(BR&&!m){try{history.replaceState(null,'',location.pathname+location.search+'#k='+encodeURIComponent(BR))}catch(e){}}})();
 async function br(op,data,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||15000);
   try{const r=await fetch(BR,{method:'POST',body:JSON.stringify(Object.assign({op},data)),signal:ac.signal});return await r.json()}finally{clearTimeout(t)}}
 const num=v=>{const s=String(v==null?'':v).trim();if(!s)return NaN;const n=parseFloat(s.replace(/\s|₺|TL|%/gi,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));return isFinite(n)?n:NaN};
