@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="tr" style="background:#0b1426">
 <head>
 <meta charset="utf-8">
@@ -103,6 +103,10 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 #sent .chip.ok{background:var(--ok)}#sent .chip.bad{background:var(--bad)}#sent .chip.wait{background:#b7791f}#sent .chip.go{background:#2f5bd3}
 #sent .l2{color:var(--mute);margin-top:2px;white-space:pre-wrap}
 #sent button{margin-top:6px;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-weight:600}
+.hist{margin-top:14px}.hist ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.hist li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px dashed var(--line);border-radius:12px;font-size:13px}
+.hist li div{min-width:0}.hist li b{display:block;font-size:13px}.hist li span{color:var(--mute);display:block;overflow-wrap:anywhere}
+.hist button{flex:none;height:38px;border-radius:9px;border:1px solid #2f5bd3;background:#2f5bd3;color:#fff;padding:0 12px;font-weight:600}
 #sent button.again{background:var(--ok);border-color:var(--ok);color:#fff}
 #sent button.scr{background:#2f5bd3;border-color:#2f5bd3;color:#fff}
 @media(max-width:380px){.seg{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -125,6 +129,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
   <div class="lh"><h2 id="lH">Okunanlar</h2><span id="cnt"></span></div>
   <ul id="list"></ul>
   <p class="last" id="last"></p>
+  <section class="hist" id="hist" hidden><div class="lh"><h2>Son okutmalar</h2><span>son 3 liste</span></div><ul id="histList"></ul></section>
   <section class="sentbox" id="sentBox" hidden><div class="lh"><h2>Gönderilen satışlar</h2></div><ul id="sent"></ul></section>
   <p class="help">Çok yakından bulanık çıkarsa telefonu biraz uzaklaştır (20–30 cm). Barkodun kutuya tam oturması gerekmez, ekranda görünmesi yeter. Aynı barkodlu ürünleri art arda okutuyorsan her etiketten sonra telefonu bir an kaydır ya da kameradaki yeşil "+1 aynı ürün" tuşuna bas. iPhone'da kamerayı her seferinde sormasın diye: Safari'de adres çubuğundaki aA → Web Sitesi Ayarları → Kamera → İzin Ver.</p>
 </section>
@@ -158,7 +163,26 @@ function stat(t,cls){$('stat').textContent=t;$('stat').className='stat'+(cls?' '
 // ---------- list (kept on the phone, so a reload loses nothing) ----------
 let st={items:[],last:null};
 try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+// Recent scans: everything read since the list was last empty is kept as one "session" (sess), deleted items included.
+// When the list empties (✕, Temizle or sent), the session moves to hist; the last 3 sessions are kept, nothing more.
+const HMAX=3;
+function trackSess(){if(!st.sess)st.sess={at:Date.now(),items:{}};
+  st.items.forEach(x=>{st.sess.items[x.code]={code:x.code,qty:x.qty,tag:hasTag(x)?x.tag:null}});
+  if(!st.items.length){const its=Object.values(st.sess.items);
+    if(its.length){st.hist=[{at:st.sess.at,end:Date.now(),sent:!!st.sessSent,items:its}].concat(st.hist||[]).slice(0,HMAX)}
+    st.sess=null;st.sessSent=false}}
+const save=()=>{try{trackSess()}catch(e){}try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}try{paintHist()}catch(e){}};
+// items read in this session that are no longer on the list
+const gone=()=>st.sess?Object.values(st.sess.items).filter(s=>!st.items.some(x=>x.code===s.code)):[];
+function restore(list){let n=0;list.slice().reverse().forEach(s=>{const x=st.items.find(y=>y.code===s.code);
+    if(x){if(s.qty>x.qty){x.qty=s.qty;n++}}else{st.items.unshift({code:s.code,qty:s.qty,tag:s.tag,tagHow:s.tag?'photo':undefined});n++}});
+  save();paint();if(typeof saleOpen!=='undefined'&&saleOpen)paintSale();toast(n?`${n} ürün listeye geri alındı.`:'Hepsi zaten listede.')}
+function paintHist(){const g=gone(),H=st.hist||[];const box=$('hist');if(!box)return;
+  const desc=its=>`${its.length} ürün · ${its.reduce((s,x)=>s+x.qty,0)} adet`;
+  const rows=[];
+  if(g.length)rows.push(`<li><div><b>Bu listeden silinenler</b><span>${desc(g)} · ${esc(g.map(x=>x.code.slice(-5)+(x.qty>1?'×'+x.qty:'')).join(', '))}</span></div><button type="button" data-h="g">Geri al</button></li>`);
+  H.forEach((h,i)=>rows.push(`<li><div><b>${hm(h.at)}–${hm(h.end)} · ${h.sent?'gönderildi':'silindi'}</b><span>${desc(h.items)} · ${esc(h.items.map(x=>x.code.slice(-5)+(x.qty>1?'×'+x.qty:'')).join(', '))}</span></div><button type="button" data-h="${i}">Listeye geri al</button></li>`));
+  box.hidden=!rows.length;$('histList').innerHTML=rows.join('')}
 function paint(fresh){const n=st.items.reduce((s,x)=>s+x.qty,0);
   $('cnt').textContent=st.items.length?`${st.items.length} ürün · ${n} adet`:'';
   $('list').innerHTML=st.items.length?st.items.map((x,i)=>`<li${x.code===fresh?' class="new"':''}>${x.img?`<img class="th" src="data:image/jpeg;base64,${x.img}" alt="">`:''}<span class="code num">${x.code}</span><div class="mini"><button type="button" data-a="minus" data-i="${i}" aria-label="Adet azalt">−</button><output class="num">${x.qty}</output><button type="button" data-a="plus" data-i="${i}" aria-label="Adet artır">+</button></div><button type="button" class="del" data-a="del" data-i="${i}" aria-label="Listeden sil">✕</button></li>`).join('')
@@ -167,7 +191,8 @@ function paint(fresh){const n=st.items.reduce((s,x)=>s+x.qty,0);
   // with the bridge, sales go to the bot from here and show under "Gönderilen satışlar"; the old Claude hand-over line is not shown
   const l=(typeof BR!=='undefined'&&BR)?null:st.last;$('last').innerHTML=l?`Son aktarılan: ${l.items.length} ürün, ${pad(new Date(l.at).getHours())}:${pad(new Date(l.at).getMinutes())} · <button type="button" id="again">Tekrar aktar</button>`:''}
 $('list').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,x=st.items[i];if(!x)return;
-  if(b.dataset.a==='del')st.items.splice(i,1);else x.qty=Math.max(1,Math.min(20,x.qty+(b.dataset.a==='plus'?1:-1)));save();paint()});
+  if(b.dataset.a==='del'){st.items.splice(i,1);save();paint();toast(`${x.code} silindi.`,()=>{if(!st.items.some(y=>y.code===x.code))st.items.splice(Math.min(i,st.items.length),0,x);save();paint()});return}
+  else x.qty=Math.max(1,Math.min(20,x.qty+(b.dataset.a==='plus'?1:-1)));save();paint()});
 $('clr').onclick=()=>{if(!st.items.length)return;const keep=st.items.slice();st.items=[];save();paint();toast('Liste temizlendi.',()=>{st.items=keep;save();paint()})};
 
 // ---------- feedback ----------
@@ -287,7 +312,7 @@ function handList(){if(!st.items.length)return;const items=st.items.slice().reve
   const list=items.map(x=>x.code+(x.qty>1?'x'+x.qty:''));
   let pics='',room=360000;for(const x of items){if(!x.img)continue;const b=x.img.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');if(b.length>room)break;room-=b.length;pics+=`~${x.code}:${b}`}
   const l={items:items.map(x=>({code:x.code,qty:x.qty})),at:Date.now(),url:`${SG}#sg-${tok}-${list.join('-')}${pics}`,txt:`Satış Gönder listesi sg-${tok}: ${list.join(' ')}`};
-  st.last=l;st.items=[];for(const k in lastSeen)delete lastSeen[k];save();paint();
+  st.last=l;st.sessSent=true;st.items=[];for(const k in lastSeen)delete lastSeen[k];save();paint();
   stat('Liste aktarıldı. Satış Gönder açılıyor…','ok');handOver(l)}
 $('go').onclick=()=>{if(!st.items.length)return;if(BR)openSale();else handList()};
 $('last').addEventListener('click',e=>{if(e.target.id==='again'&&st.last)handOver(st.last)});
@@ -384,7 +409,7 @@ $('sPay').addEventListener('click',e=>{const b=e.target.closest('button[data-v]'
   const dt=c.line?(c.line.startsWith('indirim=%')?'%'+c.line.slice(9):money(c.disc)):'';
   const o={id:Math.random().toString(36).slice(2),title:makeTitle(),text:lines.join('\n')+'\n',items,pcs:c.pcs,pay:b.dataset.v,dt,at:Date.now(),st:'queued',why:'',res:''};
   orders.unshift(o);saveO();
-  st.items=[];for(const k in lastSeen)delete lastSeen[k];save();$('sNote').value='';dMode='none';$('dMode').querySelector('[data-m=none]').click();
+  st.sessSent=true;st.items=[];for(const k in lastSeen)delete lastSeen[k];save();$('sNote').value='';dMode='none';$('dMode').querySelector('[data-m=none]').click();
   closeSale();paintOrders();stat('Sipariş gönderiliyor…','ok');send(o)});
 const inflight=new Set();
 async function send(o){if(inflight.has(o.id))return;if(!BR){o.st='queued';o.why='Köprü yok: tarayıcıyı Satış Gönder\'deki "Canlı tarayıcı"dan aç.';saveO();paintOrders();return}
@@ -429,7 +454,9 @@ $('sent').addEventListener('click',e=>{const d=e.target.dataset||{};
   if(d.del){orders=orders.filter(o=>o.id!==d.del);saveO();paintOrders()}});
 paintOrders();tick();
 
-paint();
+$('histList').addEventListener('click',e=>{const b=e.target.closest('button[data-h]');if(!b)return;
+  if(b.dataset.h==='g')restore(gone());else{const h=(st.hist||[])[+b.dataset.h];if(h)restore(h.items)}});
+try{trackSess()}catch(e){}paint();paintHist();
 if(!st.items.length&&!st.last)stat('Başlamak için kameraya dokun.');
 }
 </script>
