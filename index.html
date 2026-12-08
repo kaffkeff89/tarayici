@@ -104,6 +104,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 #sent .l2{color:var(--mute);margin-top:2px;white-space:pre-wrap}
 #sent button{margin-top:6px;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-weight:600}
 #sent button.again{background:var(--ok);border-color:var(--ok);color:#fff}
+#sent button.scr{background:#2f5bd3;border-color:#2f5bd3;color:#fff}
 @media(max-width:380px){.seg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -412,16 +413,18 @@ function paintOrders(){$('sentBox').hidden=!orders.length;let n=0;
     if(R.length&&o.st==='done')ct='Tamam · tekrar gönderildi';
     return`<li><div class="l1"><b>${o.items.length} ürün · ${o.pcs} adet</b><span class="chip ${cc}">${ct}</span></div>
       <div class="l2">${hm(o.at)} · ${PAYTXT[o.pay]||o.pay}${o.dt?' · indirim '+esc(o.dt):''}\n${o.items.map(i=>i.code+(i.qty>1?' ×'+i.qty:'')).join(', ')}</div>
-      ${R.map(r=>`<div class="l2">${hm(r.at)} tekrar gönderildi. Önceki hata: ${esc(r.res||'?')}</div>`).join('')}
+      ${R.map(r=>`<div class="l2">${hm(r.at)} tekrar gönderildi${r.screen?' (sadece ekrana ekle, ödeme alınmadı)':''}. Önceki hata: ${esc(r.res||'?')}</div>`).join('')}
       ${o.why&&o.st==='queued'?`<div class="l2">${esc(o.why)}</div>`:''}${o.res?`<div class="l2">${esc(o.res)}</div>`:''}
       ${o.st==='late'?'<div class="l2">Bot henüz almadı; bilgisayar kapalı olabilir. Sipariş Drive kuyruğunda bekliyor, bilgisayar açılınca bot kendisi işler. Tekrar gönderme.</div>':''}
-      ${o.st==='error'?`<button type="button" class="again" data-retry="${o.id}">Tekrar gönder</button> `:''}${['done','error'].includes(o.st)?`<button type="button" data-del="${o.id}">Listeden kaldır</button>`:''}</li>`}).join('')}
+      ${o.st==='error'?`<button type="button" class="again" data-retry="${o.id}">Tekrar gönder${o.pay!=='YOK'?' ('+esc(PAYTXT[o.pay]||o.pay)+')':''}</button> ${o.pay!=='YOK'?`<button type="button" class="scr" data-screen="${o.id}">Ekrana ekle</button> `:''}`:''}${['done','error'].includes(o.st)?`<button type="button" data-del="${o.id}">Listeden kaldır</button>`:''}</li>`}).join('')}
 $('sent').addEventListener('click',e=>{const d=e.target.dataset||{};
-  if(d.retry){const o=orders.find(x=>x.id===d.retry);if(!o||o.st!=='error')return;
-    // the bot may have put some products on the Hızlı Satış screen before it stopped
-    const part=/eklendi/.test(o.res||'')?'\n\nBot bazı ürünleri Hızlı Satış ekranına eklemiş olabilir; önce o ekranı temizle.':'';
-    if(!confirm(`Bu satış bota tekrar gönderilsin mi?\n\nWolvox'a elle girdiysen gönderme, satış iki kez düşer.${part}`))return;
-    (o.retries=o.retries||[]).push({at:Date.now(),res:o.res});o.title=makeTitle();o.st='queued';o.res='';o.why='';
+  // "Tekrar gönder" sends it as it was (payment included); "Ekrana ekle" only puts the products (and the discount)
+  // on the Hızlı Satış screen with no payment, so it can be checked and finished there by hand
+  if(d.retry||d.screen){const o=orders.find(x=>x.id===(d.retry||d.screen));if(!o||o.st!=='error')return;
+    const part=/eklendi/.test(o.res||'')?'\n\nBot bazı ürünleri Hızlı Satış ekranına eklemiş olabilir; önce o ekranı kontrol et.':'';
+    if(d.retry&&!confirm(`Bu satış ödemesiyle birlikte bota tekrar gönderilsin mi?\n\nWolvox'a elle girdiysen gönderme, satış iki kez düşer.${part}`))return;
+    if(d.screen){o.text=o.text.replace(/^odeme=.*$/m,'odeme=YOK');o.pay='YOK'}
+    (o.retries=o.retries||[]).push({at:Date.now(),res:o.res,screen:!!d.screen});o.title=makeTitle();o.st='queued';o.res='';o.why='';
     saveO();paintOrders();send(o);return}
   if(d.del){orders=orders.filter(o=>o.id!==d.del);saveO();paintOrders()}});
 paintOrders();tick();
