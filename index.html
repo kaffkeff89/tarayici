@@ -103,6 +103,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 #sent .chip.ok{background:var(--ok)}#sent .chip.bad{background:var(--bad)}#sent .chip.wait{background:#b7791f}#sent .chip.go{background:#2f5bd3}
 #sent .l2{color:var(--mute);margin-top:2px;white-space:pre-wrap}
 #sent button{margin-top:6px;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-weight:600}
+#sent button.again{background:var(--ok);border-color:var(--ok);color:#fff}
 @media(max-width:380px){.seg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -162,7 +163,8 @@ function paint(fresh){const n=st.items.reduce((s,x)=>s+x.qty,0);
   $('list').innerHTML=st.items.length?st.items.map((x,i)=>`<li${x.code===fresh?' class="new"':''}>${x.img?`<img class="th" src="data:image/jpeg;base64,${x.img}" alt="">`:''}<span class="code num">${x.code}</span><div class="mini"><button type="button" data-a="minus" data-i="${i}" aria-label="Adet azalt">−</button><output class="num">${x.qty}</output><button type="button" data-a="plus" data-i="${i}" aria-label="Adet artır">+</button></div><button type="button" class="del" data-a="del" data-i="${i}" aria-label="Listeden sil">✕</button></li>`).join('')
     :'<li class="empty">Henüz okunan yok. Barkodu ekrana getir.</li>';
   $('go').disabled=!st.items.length;const gl=(typeof BR!=='undefined'&&BR)?'Satışa geç':'Satış Gönder\'e aktar';$('go').textContent=st.items.length?`${gl} (${n})`:gl;
-  const l=st.last;$('last').innerHTML=l?`Son aktarılan: ${l.items.length} ürün, ${pad(new Date(l.at).getHours())}:${pad(new Date(l.at).getMinutes())} · <button type="button" id="again">Tekrar aktar</button>`:''}
+  // with the bridge, sales go to the bot from here and show under "Gönderilen satışlar"; the old Claude hand-over line is not shown
+  const l=(typeof BR!=='undefined'&&BR)?null:st.last;$('last').innerHTML=l?`Son aktarılan: ${l.items.length} ürün, ${pad(new Date(l.at).getHours())}:${pad(new Date(l.at).getMinutes())} · <button type="button" id="again">Tekrar aktar</button>`:''}
 $('list').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,x=st.items[i];if(!x)return;
   if(b.dataset.a==='del')st.items.splice(i,1);else x.qty=Math.max(1,Math.min(20,x.qty+(b.dataset.a==='plus'?1:-1)));save();paint()});
 $('clr').onclick=()=>{if(!st.items.length)return;const keep=st.items.slice();st.items=[];save();paint();toast('Liste temizlendi.',()=>{st.items=keep;save();paint()})};
@@ -365,7 +367,9 @@ $('dTlQuick').addEventListener('click',e=>{const b=e.target.closest('button');if
 
 // ---------- orders ----------
 let orders=[];try{orders=JSON.parse(localStorage.getItem(OKEY)||'[]')}catch(e){}
-const saveO=()=>{try{localStorage.setItem(OKEY,JSON.stringify(orders.slice(0,30)))}catch(e){}};
+// an order the bot failed stays until it is removed by hand; the others keep the latest 30
+const keepO=()=>{let n=0;return orders.filter(o=>o.st==='error'||n++<30)};
+const saveO=()=>{orders=keepO();try{localStorage.setItem(OKEY,JSON.stringify(orders))}catch(e){}};
 function makeTitle(){const d=new Date();let t=`siparis_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}_${pad(d.getSeconds())}`;
   let x=t,i=0;while(orders.some(o=>o.title===x+'.txt'))x=t+'abcdefgh'[i++];return x+'.txt'}
 const PAYTXT={YOK:'Ekrana ekle',HALKBANK:'Halkbank POS',VAKIFBANK:'Vakıfbank POS',NAKIT:'Nakit'};
@@ -401,14 +405,25 @@ async function tick(){clearTimeout(timer);if(!BR||ticking||document.hidden)retur
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 const CH={queued:['Telefonda bekliyor','wait'],sending:['Gönderiliyor…','go'],sent:['Bota gitti · sonuç bekleniyor','go'],late:['Kuyrukta · bilgisayar açılınca düşer','wait'],done:['Tamam','ok'],error:['Bot hata verdi','bad']};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function paintOrders(){$('sentBox').hidden=!orders.length;
-  $('sent').innerHTML=orders.slice(0,10).map(o=>{const[ct,cc]=CH[o.st]||['?',''],d=new Date(o.at);
+const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+function paintOrders(){$('sentBox').hidden=!orders.length;let n=0;
+  // failed orders are always shown; of the others the latest 10
+  $('sent').innerHTML=orders.filter(o=>o.st==='error'||n++<10).map(o=>{let[ct,cc]=CH[o.st]||['?',''];const R=o.retries||[];
+    if(R.length&&o.st==='done')ct='Tamam · tekrar gönderildi';
     return`<li><div class="l1"><b>${o.items.length} ürün · ${o.pcs} adet</b><span class="chip ${cc}">${ct}</span></div>
-      <div class="l2">${pad(d.getHours())}:${pad(d.getMinutes())} · ${PAYTXT[o.pay]||o.pay}${o.dt?' · indirim '+esc(o.dt):''}\n${o.items.map(i=>i.code+(i.qty>1?' ×'+i.qty:'')).join(', ')}</div>
+      <div class="l2">${hm(o.at)} · ${PAYTXT[o.pay]||o.pay}${o.dt?' · indirim '+esc(o.dt):''}\n${o.items.map(i=>i.code+(i.qty>1?' ×'+i.qty:'')).join(', ')}</div>
+      ${R.map(r=>`<div class="l2">${hm(r.at)} tekrar gönderildi. Önceki hata: ${esc(r.res||'?')}</div>`).join('')}
       ${o.why&&o.st==='queued'?`<div class="l2">${esc(o.why)}</div>`:''}${o.res?`<div class="l2">${esc(o.res)}</div>`:''}
-      ${o.st==='late'?'<div class="l2">Bot henüz almadı; bilgisayar kapalı olabilir. Sipariş Drive kuyruğunda bekliyor. Tekrar gönderme.</div>':''}
-      ${['done','error'].includes(o.st)?`<button type="button" data-del="${o.id}">Listeden kaldır</button>`:''}</li>`}).join('')}
-$('sent').addEventListener('click',e=>{const id=e.target.dataset&&e.target.dataset.del;if(!id)return;orders=orders.filter(o=>o.id!==id);saveO();paintOrders()});
+      ${o.st==='late'?'<div class="l2">Bot henüz almadı; bilgisayar kapalı olabilir. Sipariş Drive kuyruğunda bekliyor, bilgisayar açılınca bot kendisi işler. Tekrar gönderme.</div>':''}
+      ${o.st==='error'?`<button type="button" class="again" data-retry="${o.id}">Tekrar gönder</button> `:''}${['done','error'].includes(o.st)?`<button type="button" data-del="${o.id}">Listeden kaldır</button>`:''}</li>`}).join('')}
+$('sent').addEventListener('click',e=>{const d=e.target.dataset||{};
+  if(d.retry){const o=orders.find(x=>x.id===d.retry);if(!o||o.st!=='error')return;
+    // the bot may have put some products on the Hızlı Satış screen before it stopped
+    const part=/eklendi/.test(o.res||'')?'\n\nBot bazı ürünleri Hızlı Satış ekranına eklemiş olabilir; önce o ekranı temizle.':'';
+    if(!confirm(`Bu satış bota tekrar gönderilsin mi?\n\nWolvox'a elle girdiysen gönderme, satış iki kez düşer.${part}`))return;
+    (o.retries=o.retries||[]).push({at:Date.now(),res:o.res});o.title=makeTitle();o.st='queued';o.res='';o.why='';
+    saveO();paintOrders();send(o);return}
+  if(d.del){orders=orders.filter(o=>o.id!==d.del);saveO();paintOrders()}});
 paintOrders();tick();
 
 paint();
