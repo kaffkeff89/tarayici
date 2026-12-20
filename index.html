@@ -149,6 +149,10 @@ button:focus-visible,input:focus-visible{outline:3px solid #7fa6ff;outline-offse
 </div></div>
 <div class="toast" id="toast" hidden role="status"><span id="toastTxt"></span><button type="button" id="undo">Geri al</button></div>
 
+<script>
+// the page is kept on the phone (sw.js), so it opens without waiting for the network
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
 <script src="zxing.min.js"></script>
 <script>
 {
